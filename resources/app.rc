@@ -1,0 +1,2 @@
+// Icon ID 1 is used by Explorer for the .exe and by main.cpp for the window.
+1 ICON "app.ico"
