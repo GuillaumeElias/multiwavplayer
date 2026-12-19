@@ -8,7 +8,7 @@
 #include <thread>
 
 const float MinimumGainDecibels = -60.0f;   // Fader at the bottom means silence
-const float MaximumGainDecibels = 24.0f;
+const float MaximumGainDecibels = 64.0f;
 
 inline float DecibelsToLinear(float gainDecibels)
 {

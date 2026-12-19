@@ -11,6 +11,8 @@ const float MeterWidth = 8.0f;
 const float StripWidth = 150.0f;
 const float TrackRowHeight = 110.0f;
 const float MeterFallPerSecond = 1.5f;
+const float ScaleWidth = 30.0f;
+const float WaveformDecibelRange = 60.0f;   // dB view: from 0 dBFS at the edge to -60 dBFS at the center line
 
 static std::string WideToUtf8(const std::wstring& wideText)
 {
@@ -102,6 +104,7 @@ PlayerWindow::PlayerWindow()
     : ownerWindow(NULL)
     , uiScale(1.0f)
     , infoTrackIndex(-1)
+    , waveformInDecibels(false)
 {
     for (int trackIndex = 0; trackIndex < MaximumTrackCount; trackIndex++)
     {
@@ -269,6 +272,36 @@ void PlayerWindow::DrawTopBar()
         ImGui::SameLine();
         ImGui::Text("%s / %s", positionText.c_str(), durationText.c_str());
 
+        // Waveform scale: Linear / dB
+        ImGui::SameLine(0.0f, 20.0f * uiScale);
+        for (int optionIndex = 0; optionIndex < 2; optionIndex++)
+        {
+            bool optionIsDecibels = (optionIndex == 1);
+            bool isSelected = (optionIsDecibels == waveformInDecibels);
+            if (isSelected)
+            {
+                ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
+            }
+            else
+            {
+                ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_FrameBg));
+            }
+            if (optionIndex == 1)
+            {
+                ImGui::SameLine(0.0f, 1.0f);
+            }
+            if (ImGui::SmallButton(optionIsDecibels ? "dB" : "Linear"))
+            {
+                waveformInDecibels = optionIsDecibels;
+            }
+            ImGui::PopStyleColor();
+            if (ImGui::IsItemHovered())
+            {
+                ImGui::SetTooltip(optionIsDecibels ? "Waveform in dB: quiet sounds are clearly visible"
+                                                   : "Linear waveform: the height is proportional to the amplitude");
+            }
+        }
+
         ImGui::SameLine(0.0f, 30.0f * uiScale);
         ImGui::TextDisabled("%s   %d tracks   %u Hz   %u-bit%s", fileNameForDisplay.c_str(),
                             wavFile.GetChannelCount(), sampleRate, wavFile.GetBitsPerSample(),
@@ -306,6 +339,8 @@ void PlayerWindow::DrawTracks()
         ImGui::PushID(trackIndex);
         DrawTrackStrip(trackIndex, rowHeight);
         ImGui::SameLine(StripWidth * uiScale);
+        DrawLevelScale(trackIndex, rowHeight);
+        ImGui::SameLine(0.0f, 2.0f * uiScale);
         DrawWaveform(trackIndex, rowHeight);
         ImGui::PopID();
     }
@@ -443,7 +478,8 @@ bool PlayerWindow::DrawInfoButton(float diameter)
     float strokeWidth = 1.0f * uiScale;
     drawList->AddCircle(center, radius, color, 0, strokeWidth);
     drawList->AddCircleFilled(ImVec2(center.x, center.y - radius * 0.45f), radius * 0.13f + 0.4f, color);
-    drawList->AddLine(ImVec2(center.x, center.y - radius * 0.12f), ImVec2(center.x, center.y + radius * 0.55f),
+    // AddLine adds half a pixel; compensate so the stem lines up with the dot and the circle.
+    drawList->AddLine(ImVec2(center.x - 0.5f, center.y - radius * 0.12f), ImVec2(center.x - 0.5f, center.y + radius * 0.55f),
                       color, strokeWidth * 1.4f);
 
     return wasClicked;
@@ -516,13 +552,9 @@ void PlayerWindow::DrawLevelMeter(int trackIndex, float width, float height)
     TrackControl& trackControl = audioPlayer.GetTrackControl(trackIndex);
 
     // Take the loudest sample since the last frame, then let the bar fall slowly.
+    // The bar uses the same vertical scale as the waveform (linear or dB), so both always match.
     float peak = trackControl.meterPeak.exchange(0.0f);
-    float newLevel = 0.0f;
-    if (peak > 0.0f)
-    {
-        float peakDecibels = 20.0f * log10f(peak);
-        newLevel = (peakDecibels - MinimumGainDecibels) / (0.0f - MinimumGainDecibels);
-    }
+    float newLevel = AmplitudeToDisplayHeight(peak);
     float fallenLevel = displayedMeterLevels[trackIndex] - MeterFallPerSecond * ImGui::GetIO().DeltaTime;
     if (newLevel < fallenLevel)
     {
@@ -548,6 +580,142 @@ void PlayerWindow::DrawLevelMeter(int trackIndex, float width, float height)
     float barTop = bottomRight.y - newLevel * height;
     ImU32 barColor = (newLevel >= 1.0f) ? IM_COL32(230, 50, 50, 255) : IM_COL32(70, 200, 90, 255);
     drawList->AddRectFilled(ImVec2(topLeft.x, barTop), bottomRight, barColor);
+}
+
+// Converts a sample value (after gain) to a signed height: 1 is the edge of the row, 0 the center line.
+// In dB mode, 0 dBFS is at the edge and -WaveformDecibelRange dBFS (or lower) at the center.
+float PlayerWindow::AmplitudeToDisplayHeight(float amplitude) const
+{
+    if (waveformInDecibels == false)
+    {
+        return amplitude;
+    }
+    float magnitude = fabsf(amplitude);
+    if (magnitude <= 0.0f)
+    {
+        return 0.0f;
+    }
+    float heightFraction = (20.0f * log10f(magnitude) + WaveformDecibelRange) / WaveformDecibelRange;
+    if (heightFraction < 0.0f)
+    {
+        heightFraction = 0.0f;
+    }
+    if (amplitude < 0.0f)
+    {
+        return -heightFraction;
+    }
+    return heightFraction;
+}
+
+// Small dB ruler on the left of the waveform, like the amplitude ruler in Audacity.
+// The labels are levels in the original file (dBFS), so they move when the fader changes the gain:
+// with the fader at +20 dB, the top edge of the row reads -20.
+void PlayerWindow::DrawLevelScale(int trackIndex, float rowHeight)
+{
+    float width = ScaleWidth * uiScale;
+    ImVec2 topLeft = ImGui::GetCursorScreenPos();
+    ImGui::Dummy(ImVec2(width, rowHeight));
+    if (ImGui::IsItemHovered())
+    {
+        ImGui::SetTooltip("Level in the original file (dBFS)");
+    }
+
+    ImDrawList* drawList = ImGui::GetWindowDrawList();
+    float centerY = topLeft.y + rowHeight * 0.5f;
+    float halfHeight = rowHeight * 0.5f - 1.0f;
+    float rightX = topLeft.x + width;
+    ImU32 scaleColor = IM_COL32(95, 100, 110, 255);
+    drawList->AddLine(ImVec2(rightX - 0.5f, topLeft.y), ImVec2(rightX - 0.5f, topLeft.y + rowHeight), IM_COL32(50, 52, 58, 255));
+    drawList->AddLine(ImVec2(rightX - 3.0f * uiScale, centerY), ImVec2(rightX, centerY), scaleColor);
+
+    float gainDecibels = audioPlayer.GetTrackControl(trackIndex).gainDecibels;
+    if (gainDecibels <= MinimumGainDecibels)
+    {
+        return;   // Fader fully down: nothing is heard, the scale has no meaning
+    }
+
+    ImFont* font = ImGui::GetFont();
+    float labelFontSize = ImGui::GetFontSize() * 0.75f;
+    float minimumLabelSpacing = labelFontSize + 1.0f;
+
+    // Candidate labels from the top down. Linear mode needs more values near 0 dB, where the dB steps are far apart.
+    // With the fader at +64 dB, the top of the row reads -64 dBFS, so the list goes down to -140.
+    float candidateLevels[32];
+    int candidateCount = 0;
+    if (waveformInDecibels)
+    {
+        for (int level = 40; level >= -140; level -= 10)
+        {
+            candidateLevels[candidateCount] = (float)level;
+            candidateCount++;
+        }
+    }
+    else
+    {
+        const float linearLevels[9] = { 30, 20, 10, 6, 3, 0, -3, -6, -10 };
+        for (int levelIndex = 0; levelIndex < 9; levelIndex++)
+        {
+            candidateLevels[candidateCount] = linearLevels[levelIndex];
+            candidateCount++;
+        }
+        for (int level = -20; level >= -140; level -= 10)
+        {
+            candidateLevels[candidateCount] = (float)level;
+            candidateCount++;
+        }
+    }
+
+    float previousLabelOffset = 1000000.0f;
+    for (int candidateIndex = 0; candidateIndex < candidateCount; candidateIndex++)
+    {
+        float levelInFile = candidateLevels[candidateIndex];
+        float outputAmplitude = DecibelsToLinear(levelInFile + gainDecibels);
+        float offset = AmplitudeToDisplayHeight(outputAmplitude) * halfHeight;
+        if (offset > halfHeight + 0.5f)
+        {
+            continue;   // Above the top of the row
+        }
+        if (offset < labelFontSize * 0.5f + 2.0f)
+        {
+            break;      // Too close to the center line; the next candidates are even closer
+        }
+        if (previousLabelOffset - offset < minimumLabelSpacing)
+        {
+            continue;   // Would overlap the previous label
+        }
+        previousLabelOffset = offset;
+
+        char labelText[16];
+        if (levelInFile > 0.0f)
+        {
+            sprintf_s(labelText, sizeof(labelText), "+%d", (int)levelInFile);
+        }
+        else
+        {
+            sprintf_s(labelText, sizeof(labelText), "%d", (int)levelInFile);
+        }
+        float labelWidth = font->CalcTextSizeA(labelFontSize, 1000.0f, 0.0f, labelText).x;
+        float labelX = rightX - 5.0f * uiScale - labelWidth;
+
+        // Same label above and below the center line, kept inside the row.
+        float upperTickY = centerY - offset;
+        float lowerTickY = centerY + offset;
+        float upperLabelY = upperTickY - labelFontSize * 0.5f;
+        if (upperLabelY < topLeft.y)
+        {
+            upperLabelY = topLeft.y;
+        }
+        float lowerLabelY = lowerTickY - labelFontSize * 0.5f;
+        if (lowerLabelY + labelFontSize > topLeft.y + rowHeight)
+        {
+            lowerLabelY = topLeft.y + rowHeight - labelFontSize;
+        }
+
+        drawList->AddLine(ImVec2(rightX - 3.0f * uiScale, upperTickY), ImVec2(rightX, upperTickY), scaleColor);
+        drawList->AddLine(ImVec2(rightX - 3.0f * uiScale, lowerTickY), ImVec2(rightX, lowerTickY), scaleColor);
+        drawList->AddText(font, labelFontSize, ImVec2(labelX, upperLabelY), scaleColor, labelText);
+        drawList->AddText(font, labelFontSize, ImVec2(labelX, lowerLabelY), scaleColor, labelText);
+    }
 }
 
 // The waveform is drawn from the overview (min/max per bin) multiplied by the current fader gain,
@@ -627,12 +795,11 @@ void PlayerWindow::DrawWaveform(int trackIndex, float rowHeight)
         lowest = lowest * gain;
         highest = highest * gain;
 
-        // Red where the sample would clip at the current gain.
-        ImU32 lineColor = waveformColor;
-        if (isAudible && (highest > 1.0f || lowest < -1.0f))
-        {
-            lineColor = clippingColor;
-        }
+        // A red dot at the edge where the sample would clip at the current gain.
+        bool clipsAtTop = isAudible && highest > 1.0f;
+        bool clipsAtBottom = isAudible && lowest < -1.0f;
+        highest = AmplitudeToDisplayHeight(highest);
+        lowest = AmplitudeToDisplayHeight(lowest);
         if (highest > 1.0f)
         {
             highest = 1.0f;
@@ -642,14 +809,26 @@ void PlayerWindow::DrawWaveform(int trackIndex, float rowHeight)
             lowest = -1.0f;
         }
 
-        float x = topLeft.x + pixelIndex + 0.5f;
+        // AddLine already adds half a pixel, so this lands on the pixel center; circles get no such offset.
+        float x = topLeft.x + pixelIndex;
+        float dotX = x + 0.5f;
         float lineTop = centerY - highest * halfHeight;
         float lineBottom = centerY - lowest * halfHeight;
         if (lineBottom - lineTop < 1.0f)
         {
             lineBottom = lineTop + 1.0f;
         }
-        drawList->AddLine(ImVec2(x, lineTop), ImVec2(x, lineBottom), lineColor);
+        drawList->AddLine(ImVec2(x, lineTop), ImVec2(x, lineBottom), waveformColor);
+
+        float clipDotRadius = 1.5f * uiScale;
+        if (clipsAtTop)
+        {
+            drawList->AddCircleFilled(ImVec2(dotX, topLeft.y + clipDotRadius + 1.0f), clipDotRadius, clippingColor);
+        }
+        if (clipsAtBottom)
+        {
+            drawList->AddCircleFilled(ImVec2(dotX, bottomRight.y - clipDotRadius - 1.0f), clipDotRadius, clippingColor);
+        }
     }
 
     // Play position

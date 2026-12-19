@@ -12,10 +12,11 @@ A small, fast Windows player for **multi-track (polyphonic) WAV files**, the kin
 - **Instant opening**, whatever the file size: the file is memory-mapped, nothing is loaded or copied. Waveforms fill in from a background scan while you can already play.
 - **Read-only, always**: the WAV file is opened and mapped read-only, so it cannot be modified. No session, cache or settings file is written anywhere.
 - **One row per track**, with:
-  - a vertical **gain fader** (0 dB in the middle, from silence up to +24 dB),
-  - a **level meter**,
+  - a vertical **gain fader** (0 dB in the middle: silence to 0 dB on the lower half, 0 to +64 dB on the upper half),
+  - a **level meter**, using the same scale as the waveform (linear or dB),
   - **Mute** and **Solo** buttons,
-  - the **waveform**, which follows the fader and shows in red where the signal would clip,
+  - a discreet **dB scale** showing the levels in the original file (dBFS); it follows the fader, so you can always read the real recorded level,
+  - the **waveform**, in **linear** view (default) or **dB** view (quiet sounds clearly visible, ideal for 32-bit float recordings); it follows the fader, and a small red dot on the top or bottom edge marks where the signal would clip,
   - an **info button** showing all the metadata of the track and the file.
 - **Track names** from the iXML chunk (e.g. `Boom`, `Lav 1`), correctly mapped even when some recorder inputs were not recorded.
 - **Recording date and time** shown in the top bar.
@@ -32,6 +33,7 @@ A small, fast Windows player for **multi-track (polyphonic) WAV files**, the kin
 | Move the play position | Click on a waveform |
 | Gain | Drag the fader, or mouse wheel (1 dB steps, Shift for 0.1 dB). Double-click resets to 0 dB |
 | Mute / Solo | **M** / **S** buttons. Mute always wins; when any track is soloed, only soloed tracks are heard |
+| Waveform view | **Linear** (default) / **dB** buttons in the top bar (dB view: 0 dBFS at the edge, -60 dBFS at the center line) |
 | Track and file information | **(i)** button under M / S. Close with the **x** or Escape |
 
 All tracks are mixed in mono to both speakers. Fader, mute and solo settings are not saved: every file opens at 0 dB.
@@ -76,6 +78,12 @@ The setup file is written to `installer\Output\`.
 | `installer/MultiWavPlayer.iss` | Inno Setup installer script |
 
 The code deliberately stays simple: C++11, plain loops, no lambdas, explicit names.
+
+## Developers
+
+MultiWav Player was designed and directed by Guillaume Elias, and the code was written by **Claude**, an AI model made by Anthropic, working as a coding agent under his guidance. As with any software, please keep backups of your recordings (the player itself opens them read-only and never modifies them).
+
+Contributions are welcome. If you use an AI coding agent, point it to [AGENTS.md](AGENTS.md), which describes the project's rules and conventions.
 
 ## Third-party libraries
 
