@@ -3,7 +3,7 @@
 ; Output: installer\Output\MultiWavPlayer-Setup-<version>.exe
 
 #define AppName "MultiWav Player"
-#define AppVersion "1.0.0"
+#define AppVersion "1.0.1"
 #define AppExeName "MultiWavPlayer.exe"
 
 [Setup]
@@ -40,7 +40,15 @@ Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExeName}"
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExeName}"; Tasks: desktopicon
 
 [Registry]
-; Makes the player appear in Explorer's "Open with" list for .wav/.bwf/.rf64 files, without becoming the default.
+; Makes the player appear in Explorer's "Open with" menu for .wav/.bwf/.rf64 files, without becoming the default.
+; OpenWithProgids is what Windows 10/11 use for the "Open with" submenu.
+Root: HKA; Subkey: "Software\Classes\MultiWavPlayer.AudioFile"; ValueType: string; ValueData: "Multi-track WAV file"; Flags: uninsdeletekey; Tasks: openwith
+Root: HKA; Subkey: "Software\Classes\MultiWavPlayer.AudioFile\DefaultIcon"; ValueType: string; ValueData: """{app}\{#AppExeName}"",0"; Tasks: openwith
+Root: HKA; Subkey: "Software\Classes\MultiWavPlayer.AudioFile\shell\open\command"; ValueType: string; ValueData: """{app}\{#AppExeName}"" ""%1"""; Tasks: openwith
+Root: HKA; Subkey: "Software\Classes\.wav\OpenWithProgids"; ValueType: string; ValueName: "MultiWavPlayer.AudioFile"; ValueData: ""; Flags: uninsdeletevalue; Tasks: openwith
+Root: HKA; Subkey: "Software\Classes\.bwf\OpenWithProgids"; ValueType: string; ValueName: "MultiWavPlayer.AudioFile"; ValueData: ""; Flags: uninsdeletevalue; Tasks: openwith
+Root: HKA; Subkey: "Software\Classes\.rf64\OpenWithProgids"; ValueType: string; ValueName: "MultiWavPlayer.AudioFile"; ValueData: ""; Flags: uninsdeletevalue; Tasks: openwith
+; Older method, used by the "Choose another app" dialog.
 Root: HKA; Subkey: "Software\Classes\Applications\{#AppExeName}"; ValueType: string; ValueName: "FriendlyAppName"; ValueData: "{#AppName}"; Flags: uninsdeletekey; Tasks: openwith
 Root: HKA; Subkey: "Software\Classes\Applications\{#AppExeName}\shell\open\command"; ValueType: string; ValueData: """{app}\{#AppExeName}"" ""%1"""; Tasks: openwith
 Root: HKA; Subkey: "Software\Classes\Applications\{#AppExeName}\SupportedTypes"; ValueType: string; ValueName: ".wav"; ValueData: ""; Tasks: openwith

@@ -1,2 +1,34 @@
+#include <winver.h>
+
 // Icon ID 1 is used by Explorer for the .exe and by main.cpp for the window.
 1 ICON "app.ico"
+
+// FileDescription is the name Windows shows in the "Open with" menu.
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION     1,0,1,0
+PRODUCTVERSION  1,0,1,0
+FILEFLAGSMASK   VS_FFI_FILEFLAGSMASK
+FILEFLAGS       0
+FILEOS          VOS_NT_WINDOWS32
+FILETYPE        VFT_APP
+FILESUBTYPE     VFT2_UNKNOWN
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "CompanyName",      "Guillaume Elias"
+            VALUE "FileDescription",  "MultiWav Player"
+            VALUE "FileVersion",      "1.0.1"
+            VALUE "InternalName",     "MultiWavPlayer"
+            VALUE "LegalCopyright",   "GNU LGPL v3"
+            VALUE "OriginalFilename", "MultiWavPlayer.exe"
+            VALUE "ProductName",      "MultiWav Player"
+            VALUE "ProductVersion",   "1.0.1"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0409, 1200
+    END
+END
