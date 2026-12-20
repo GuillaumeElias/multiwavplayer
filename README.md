@@ -2,6 +2,8 @@
 
 A small, fast Windows player for **multi-track (polyphonic) WAV files**, the kind written by field recorders such as the Zoom F6 / F8 and Sound Devices MixPre / 8-series.
 
+![](screenshot.png)
+
 ## Who is it for?
 
 - **Sound recordists** who want to quickly listen to their tracks after a take or at the end of the day: open the file, solo the boom, mute the mix tracks, bring up a quiet lav, without starting a DAW.
